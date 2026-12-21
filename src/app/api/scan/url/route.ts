@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { analyzeUrlAsync } from "@/lib/detection/url";
+import { DetectionCache } from "@/lib/detection/cache";
 import { scanRateLimit } from "@/middleware/rate-limit";
 import { z } from "zod";
 
 const schema = z.object({ url: z.string().min(1).max(2048, "URL exceeds maximum length of 2048 characters") });
+const cache = new DetectionCache();
 
 export async function POST(req: Request) {
   const limiterResult = scanRateLimit(req);
@@ -36,7 +38,7 @@ export async function POST(req: Request) {
     }
     return res;
   }
-  const result = await analyzeUrlAsync(parsed.data.url);
+  const result = await cache.wrap("URL", parsed.data.url, () => analyzeUrlAsync(parsed.data.url));
   const scan = await prisma.scan.create({
     data: {
       userId: session.user.id,
