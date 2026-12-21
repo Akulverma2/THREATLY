@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { analyzeQr } from "@/lib/detection/qr";
+import { DetectionCache } from "@/lib/detection/cache";
 import { scanRateLimit } from "@/middleware/rate-limit";
 import { z } from "zod";
 
 const schema = z.object({ imageBase64: z.string().min(1).max(7_000_000, "Image payload exceeds 5MB limit") });
+const cache = new DetectionCache();
 
 export async function POST(req: Request) {
   const limiterResult = scanRateLimit(req);
@@ -31,7 +33,7 @@ export async function POST(req: Request) {
     }
     return res;
   }
-  const result = await analyzeQr(parsed.data.imageBase64);
+  const result = await cache.wrap("QR", parsed.data.imageBase64, () => analyzeQr(parsed.data.imageBase64));
   const scan = await prisma.scan.create({
     data: { userId: session.user.id, type: "QR", input: "[QR image]", riskScore: result.riskScore, classification: result.classification, threatCategory: result.threatCategory, confidence: result.confidence, reasons: result.reasons, recommendedAction: result.recommendedAction },
   });

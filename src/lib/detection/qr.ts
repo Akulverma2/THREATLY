@@ -150,7 +150,7 @@ export function analyzeUpiPayment(uri: string): DetectionResult {
       threatCategory: "UPI_PAYMENT_QR",
       confidence: 0.7,
       reasons: ["Malformed UPI URI — could not parse payment parameters"],
-      indicators: [{ name: "Malformed UPI URI", severity: "HIGH", description: "The QR payload begins with 'upi://' but could not be parsed as a valid URI. It may be corrupted or crafted to evade analysis." }],
+      indicators: [{ name: "Malformed UPI URI", severity: "HIGH", description: "The QR payload begins with 'upi://' but could not be parsed as a valid URI. It may be corrupted or crafted to evade analysis.", code: "MALFORMED_PAYEE_ID" }],
       checksPerformed: ["UPI URI structure validation"],
       recommendedAction: "Do not make any payment. Verify the QR code with the merchant directly.",
       upiInfo: null,
@@ -177,7 +177,7 @@ export function analyzeUpiPayment(uri: string): DetectionResult {
   if (scriptHit) {
     score += 50;
     reasons.push("Script-like injection content detected in UPI parameters");
-    indicators.push({ name: "Script Injection Attempt", severity: "CRITICAL", description: "One or more UPI parameters contain script-like content (e.g. <script>, javascript:, onerror=). This is never valid in a payment QR and strongly indicates a crafted attack." });
+    indicators.push({ name: "Script Injection Attempt", severity: "CRITICAL", description: "One or more UPI parameters contain script-like content (e.g. <script>, javascript:, onerror=). This is never valid in a payment QR and strongly indicates a crafted attack.", code: "SCRIPT_INJECTION" });
   }
 
   // ── Security check: external URL embedded in params ────────────────────────
@@ -186,7 +186,7 @@ export function analyzeUpiPayment(uri: string): DetectionResult {
   if (urlHit) {
     score += 35;
     reasons.push("Unexpected external URL embedded in UPI parameter");
-    indicators.push({ name: "Embedded URL in UPI Parameter", severity: "HIGH", description: "A UPI payment parameter contains an HTTP/HTTPS URL. Valid UPI QR codes never embed external URLs in their parameters. This may be a phishing or redirect attack." });
+    indicators.push({ name: "Embedded URL in UPI Parameter", severity: "HIGH", description: "A UPI payment parameter contains an HTTP/HTTPS URL. Valid UPI QR codes never embed external URLs in their parameters. This may be a phishing or redirect attack.", code: "EMBEDDED_URL_IN_UPI" });
   }
 
   // ── Sanitise for display / downstream use ─────────────────────────────────
@@ -204,11 +204,11 @@ export function analyzeUpiPayment(uri: string): DetectionResult {
   if (!payeeId) {
     score += 40;
     reasons.push("Missing payee UPI ID (pa parameter absent)");
-    indicators.push({ name: "Missing Payee Address", severity: "HIGH", description: "The UPI QR code does not contain a payee UPI Virtual Payment Address (pa). This is a mandatory field — the QR may be incomplete or forged." });
+    indicators.push({ name: "Missing Payee Address", severity: "HIGH", description: "The UPI QR code does not contain a payee UPI Virtual Payment Address (pa). This is a mandatory field — the QR may be incomplete or forged.", code: "MISSING_PAYEE_ID" });
   } else if (!UPI_ID_RE.test(payeeId)) {
     score += 30;
     reasons.push(`Malformed UPI ID: ${payeeId}`);
-    indicators.push({ name: "Malformed Payee UPI ID", severity: "HIGH", description: `The payee address "${payeeId}" does not conform to the standard UPI ID format (localpart@handle). This may indicate a spoofed or corrupted QR code.` });
+    indicators.push({ name: "Malformed Payee UPI ID", severity: "HIGH", description: `The payee address "${payeeId}" does not conform to the standard UPI ID format (localpart@handle). This may indicate a spoofed or corrupted QR code.`, code: "MALFORMED_PAYEE_ID" });
   }
 
   // ── Amount validation ──────────────────────────────────────────────────────
@@ -217,11 +217,11 @@ export function analyzeUpiPayment(uri: string): DetectionResult {
     if (!amount.trim() || isNaN(amNum) || amNum < 0) {
       score += 25;
       reasons.push(`Invalid payment amount: "${amount}"`);
-      indicators.push({ name: "Invalid Amount", severity: "MEDIUM", description: `The 'am' parameter ("${amount}") is not a valid non-negative number. This may indicate a crafted QR code.` });
+      indicators.push({ name: "Invalid Amount", severity: "MEDIUM", description: `The 'am' parameter ("${amount}") is not a valid non-negative number. This may indicate a crafted QR code.`, code: "INVALID_AMOUNT" });
     } else if (amNum > 100000) {
       score += 20;
       reasons.push(`Very large payment amount: ₹${amNum.toLocaleString("en-IN")} — verify before proceeding`);
-      indicators.push({ name: "Unusually Large Amount", severity: "MEDIUM", description: `The requested amount of ₹${amNum.toLocaleString("en-IN")} is unusually large for a standard UPI QR transaction. Confirm with the merchant before making payment.` });
+      indicators.push({ name: "Unusually Large Amount", severity: "MEDIUM", description: `The requested amount of ₹${amNum.toLocaleString("en-IN")} is unusually large for a standard UPI QR transaction. Confirm with the merchant before making payment.`, code: "AMOUNT_TOO_LARGE" });
     }
   }
 
@@ -229,7 +229,7 @@ export function analyzeUpiPayment(uri: string): DetectionResult {
   if (currency !== null && currency.toUpperCase() !== "INR") {
     score += 20;
     reasons.push(`Non-standard currency: "${currency}" (UPI only operates in INR)`);
-    indicators.push({ name: "Non-INR Currency", severity: "MEDIUM", description: `The currency parameter is "${currency}". UPI is an India-specific payment system that exclusively processes INR. A non-INR currency field is anomalous.` });
+    indicators.push({ name: "Non-INR Currency", severity: "MEDIUM", description: `The currency parameter is "${currency}". UPI is an India-specific payment system that exclusively processes INR. A non-INR currency field is anomalous.`, code: "NON_INR_CURRENCY" });
   }
 
   // ── Phishing keywords in payee name ───────────────────────────────────────
@@ -237,7 +237,7 @@ export function analyzeUpiPayment(uri: string): DetectionResult {
   if (payeeName && PHISHING_KW.test(payeeName)) {
     score += 25;
     reasons.push(`Suspicious keywords in payee name: "${payeeName}"`);
-    indicators.push({ name: "Phishing Keywords in Payee Name", severity: "MEDIUM", description: `The payee name "${payeeName}" contains terms commonly used in UPI payment scams (fake government refunds, KYC fraud, lottery phishing).` });
+    indicators.push({ name: "Phishing Keywords in Payee Name", severity: "MEDIUM", description: `The payee name "${payeeName}" contains terms commonly used in UPI payment scams (fake government refunds, KYC fraud, lottery phishing).`, code: "PHISHING_KEYWORDS_PAYEE" });
   }
 
   // ── Determine detected payment application ────────────────────────────────
@@ -314,9 +314,10 @@ export function analyzeQrPayload(payload: string): DetectionResult {
 
   // ── 3. Non-URL payloads (WiFi, vCard, raw text) ──────────────────────────
   const reasons: string[] = [`QR payload: ${payload.slice(0, 80)}`];
+  const indicators: Indicator[] = [];
   let score = 10;
-  if (/wifi:/i.test(payload))                                   { score += 15; reasons.push("WiFi credential payload"); }
-  if (/begin:vcard/i.test(payload))                             { score += 10; reasons.push("vCard payload"); }
+  if (/wifi:/i.test(payload))                                   { score += 15; reasons.push("WiFi credential payload"); indicators.push({ name: "WiFi credential payload", severity: "MEDIUM", description: "QR payload contains WiFi credentials", code: "WIFI_CREDENTIAL_PAYLOAD" }); }
+  if (/begin:vcard/i.test(payload))                             { score += 10; reasons.push("vCard payload"); indicators.push({ name: "vCard payload", severity: "LOW", description: "QR payload contains vCard contact data", code: "VCARD_PAYLOAD" }); }
   if (/javascript:/i.test(payload) || /data:/i.test(payload))   { score += 40; reasons.push("Executable/data payload in QR"); }
   score = clamp(score);
   const classification = classifyScore(score);
@@ -326,6 +327,7 @@ export function analyzeQrPayload(payload: string): DetectionResult {
     threatCategory: classification === "SAFE" ? null : "QUISHING",
     confidence: 0.7,
     reasons,
+    indicators,
     recommendedAction: recommendedAction(classification),
     checksPerformed: ["QR payload analysis"],
     extractedUrls: [],

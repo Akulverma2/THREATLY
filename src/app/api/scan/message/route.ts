@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { analyzeMessage } from "@/lib/detection/message";
+import { DetectionCache } from "@/lib/detection/cache";
 import { scanRateLimit } from "@/middleware/rate-limit";
 import { z } from "zod";
 
 const schema = z.object({ text: z.string().min(1).max(10_000, "Message text exceeds maximum length of 10000 characters") });
+const cache = new DetectionCache();
 
 export async function POST(req: Request) {
   const limiterResult = scanRateLimit(req);
@@ -31,7 +33,7 @@ export async function POST(req: Request) {
     }
     return res;
   }
-  const result = analyzeMessage(parsed.data.text);
+  const result = await cache.wrap("MESSAGE", parsed.data.text, async () => analyzeMessage(parsed.data.text));
   const scan = await prisma.scan.create({
     data: { userId: session.user.id, type: "MESSAGE", input: parsed.data.text.slice(0, 500), riskScore: result.riskScore, classification: result.classification, threatCategory: result.threatCategory, confidence: result.confidence, reasons: result.reasons, recommendedAction: result.recommendedAction },
   });

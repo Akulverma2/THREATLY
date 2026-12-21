@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { analyzeEmail } from "@/lib/detection/email";
+import { DetectionCache } from "@/lib/detection/cache";
 import { scanRateLimit } from "@/middleware/rate-limit";
 import { z } from "zod";
 
@@ -12,6 +13,7 @@ const schema = z.object({
   attachments: z.array(z.string().max(255)).max(50).optional(),
   rawHeaders: z.string().max(50_000).optional()
 });
+const cache = new DetectionCache();
 
 export async function POST(req: Request) {
   const limiterResult = scanRateLimit(req);
@@ -37,7 +39,7 @@ export async function POST(req: Request) {
     }
     return res;
   }
-  const result = analyzeEmail(parsed.data);
+  const result = await cache.wrap("EMAIL", JSON.stringify(parsed.data), async () => analyzeEmail(parsed.data));
   const scan = await prisma.scan.create({
     data: { userId: session.user.id, type: "EMAIL", input: (parsed.data.subject || "") + " | " + parsed.data.body.slice(0, 300), riskScore: result.riskScore, classification: result.classification, threatCategory: result.threatCategory, confidence: result.confidence, reasons: result.reasons, recommendedAction: result.recommendedAction },
   });

@@ -9,14 +9,17 @@ export interface RiskBands {
 
 export const DEFAULT_RISK_BANDS: RiskBands = {
   safe: 25,
-  suspicious: 75,
+  suspicious: 25,
   malicious: 75,
 };
+
+export const DETECTION_ENGINE_VERSION = "1.0.0";
 
 // ── Structured Reason Codes ──────────────────────────────────────────────────
 export type ReasonCode =
   | "URL_TOO_LONG"
   | "PRIVATE_IP_SSRF"
+  | "IP_BASED_URL"
   | "PUNYCODE_HOMOGRAPH"
   | "SHORTENER_MASKS_DEST"
   | "BASE64_OBfuscated_DEST"
@@ -27,20 +30,33 @@ export type ReasonCode =
   | "DOMAIN_ENTROPY_DGA"
   | "HYPHEN_STUFFING"
   | "PHISHING_KEYWORDS"
+  | "CREDENTIAL_HARVESTING"
   | "CREDENTIAL_HARVESTING_PATH"
+  | "INVALID_URL"
+  | "INVALID_URI_CHARS"
+  | "UNUSUAL_PORT"
+  | "HIGH_PARAM_COUNT"
+  | "NO_HTTPS"
+  | "REDIRECT_PARAMETER"
+  | "GOOGLE_SAFE_BROWSING_FLAG"
+  | "VIRUSTOTAL_DETECTION"
+  | "CLEAN_SCAN"
   | "MISSING_PAYEE_ID"
   | "MALFORMED_PAYEE_ID"
   | "INVALID_AMOUNT"
   | "NON_INR_CURRENCY"
   | "PHISHING_KEYWORDS_PAYEE"
+  | "AMOUNT_TOO_LARGE"
   | "SCRIPT_INJECTION"
   | "EMBEDDED_URL_IN_UPI"
+  | "EMBEDDED_LINKS"
+  | "MALICIOUS_EMBEDDED_URL"
+  | "SUSPICIOUS_EMBEDDED_URL"
   | "NEWLY_REGISTERED_DOMAIN"
   | "NXDOMAIN_DOMAIN"
   | "OTP_REQUEST"
   | "LOTTERY_SCAM"
   | "URGENCY_LANGUAGE"
-  | "CREDENTIAL_HARVESTING"
   | "BRAND_IMPERSONATION"
   | "RISKY_ATTACHMENT"
   | "LINK_TEXT_MISMATCH"
@@ -57,13 +73,34 @@ export type ReasonCode =
   | "FAKE_INVOICE_BODY"
   | "DELIVERY_SCAM_BODY"
   | "URGENCY_BODY"
-  | "NOREPLY_URGENT";
+  | "NOREPLY_URGENT"
+  | "DEEP_SUBDOMAINS"
+  | "MULTIPLE_SUBDOMAINS"
+  | "AT_SIGN_OBFUSCATION"
+  | "PERCENT_ENCODING"
+  | "DOUBLE_ENCODING"
+  | "WIFI_CREDENTIAL_PAYLOAD"
+  | "VCARD_PAYLOAD";
 
 export interface Indicator {
   name: string;
   severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
   description: string;
   code: ReasonCode;
+}
+
+export interface UpiPaymentInfo {
+  payeeId: string | null;
+  payeeName: string | null;
+  amount: string | null;
+  currency: string | null;
+  merchantCategoryCode: string | null;
+  transactionRef: string | null;
+  transactionNote: string | null;
+  mode: string | null;
+  orgId: string | null;
+  detectedApp: string;
+  rawUri: string;
 }
 
 export interface DetectionResult {

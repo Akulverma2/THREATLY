@@ -150,7 +150,7 @@ export function analyzeUrl(raw: string): DetectionResult {
       threatCategory: malformedCategory,
       confidence: 1,
       reasons: [hasPunycode ? "Malformed punycode URL (homograph attempt)" : "Malformed URL"],
-      indicators: [{ name: hasPunycode ? "Homograph/punycode in malformed URL" : "Malformed URL", severity: "HIGH", description: malformedDesc }],
+      indicators: [{ name: hasPunycode ? "Homograph/punycode in malformed URL" : "Malformed URL", severity: "HIGH", description: malformedDesc, code: hasPunycode ? "PUNYCODE_HOMOGRAPH" : "INVALID_URL" }],
       checksPerformed,
       checksUnavailable,
       threatIntelSources,
@@ -173,75 +173,75 @@ export function analyzeUrl(raw: string): DetectionResult {
   if (raw.length > 200) {
     score += 8;
     reasons.push("Unusually long URL (>200 characters)");
-    indicators.push({ name: "Long URL", severity: "LOW", description: "URL length exceeds typical range, common in phishing camouflage." });
+    indicators.push({ name: "Long URL", severity: "LOW", description: "URL length exceeds typical range, common in phishing camouflage.", code: "URL_TOO_LONG" });
   } else if (raw.length > 120) {
     score += 5;
     reasons.push("Long URL (>120 characters)");
-    indicators.push({ name: "Long URL", severity: "LOW", description: "URL is longer than average." });
+    indicators.push({ name: "Long URL", severity: "LOW", description: "URL is longer than average.", code: "URL_TOO_LONG" });
   }
 
   if (isIP(host)) {
     if (isPrivateIP(host)) {
       score += 40;
       reasons.push("Private/reserved IP address used (SSRF risk)");
-      indicators.push({ name: "Private IP host", severity: "HIGH", description: "Host is a private/reserved IP (SSRF/cloud metadata risk)." });
+      indicators.push({ name: "Private IP host", severity: "HIGH", description: "Host is a private/reserved IP (SSRF/cloud metadata risk).", code: "PRIVATE_IP_SSRF" });
     } else {
       score += 30;
       reasons.push("IP-based URL (no domain)");
-      indicators.push({ name: "IP-based URL", severity: "MEDIUM", description: "URL uses a raw IP address instead of a domain name." });
+      indicators.push({ name: "IP-based URL", severity: "MEDIUM", description: "URL uses a raw IP address instead of a domain name.", code: "IP_BASED_URL" });
     }
   }
 
   if (host.includes("xn--")) {
     score += 30;
     reasons.push("Punycode / IDN homograph attack attempt");
-    indicators.push({ name: "Punycode/IDN", severity: "HIGH", description: "Domain uses Punycode, likely spoofing a legitimate internationalized domain." });
+    indicators.push({ name: "Punycode/IDN", severity: "HIGH", description: "Domain uses Punycode, likely spoofing a legitimate internationalized domain.", code: "PUNYCODE_HOMOGRAPH" });
   }
 
   if (SHORTENERS.has(host)) {
     score += 15;
     reasons.push("URL shortener used");
-    indicators.push({ name: "URL shortener", severity: "MEDIUM", description: "Shortened URL masks final destination domain." });
+    indicators.push({ name: "URL shortener", severity: "MEDIUM", description: "Shortened URL masks final destination domain.", code: "SHORTENER_MASKS_DEST" });
   }
 
   if (subdomainCount > 4) {
     score += 12;
     reasons.push("Deep subdomain nesting (>4 levels)");
-    indicators.push({ name: "Deep subdomains", severity: "MEDIUM", description: "Excessive subdomain depth can obscure the registrable root domain." });
+    indicators.push({ name: "Deep subdomains", severity: "MEDIUM", description: "Excessive subdomain depth can obscure the registrable root domain.", code: "DEEP_SUBDOMAINS" });
   } else if (subdomainCount > 3) {
     score += 6;
     reasons.push("Multiple subdomains");
-    indicators.push({ name: "Multiple subdomains", severity: "LOW", description: "More subdomains than standard web services." });
+    indicators.push({ name: "Multiple subdomains", severity: "LOW", description: "More subdomains than standard web services.", code: "MULTIPLE_SUBDOMAINS" });
   }
 
   if (full.includes("@")) {
     score += 30;
     reasons.push("URL contains @ symbol (authority obfuscation)");
-    indicators.push({ name: "At-sign obfuscation", severity: "HIGH", description: "The @ symbol tricks browsers into ignoring leading credentials and navigating to the real host." });
+    indicators.push({ name: "At-sign obfuscation", severity: "HIGH", description: "The @ symbol tricks browsers into ignoring leading credentials and navigating to the real host.", code: "AT_SIGN_OBFUSCATION" });
   }
 
   if (/%[0-9a-f]{2}/i.test(full)) {
     score += 8;
     reasons.push("Percent-encoded characters in URL");
-    indicators.push({ name: "Percent-encoding", severity: "LOW", description: "Encoded characters may conceal malicious patterns or paths." });
+    indicators.push({ name: "Percent-encoding", severity: "LOW", description: "Encoded characters may conceal malicious patterns or paths.", code: "PERCENT_ENCODING" });
   }
 
   if (/%25[0-9a-f]{2}/i.test(full)) {
     score += 12;
     reasons.push("Double percent-encoding detected");
-    indicators.push({ name: "Double encoding", severity: "MEDIUM", description: "Double-encoded characters bypass basic security filters." });
+    indicators.push({ name: "Double encoding", severity: "MEDIUM", description: "Double-encoded characters bypass basic security filters.", code: "DOUBLE_ENCODING" });
   }
 
   if (/[<>"'{}|\\^`]/.test(raw)) {
     score += 10;
     reasons.push("Suspicious special characters in URL string");
-    indicators.push({ name: "Special characters", severity: "MEDIUM", description: "Unusual or invalid URI characters detected." });
+    indicators.push({ name: "Special characters", severity: "MEDIUM", description: "Unusual or invalid URI characters detected.", code: "INVALID_URI_CHARS" });
   }
 
   if (url.port && !["80", "443", ""].includes(url.port)) {
     score += 12;
     reasons.push(`Non-standard port (:${url.port})`);
-    indicators.push({ name: "Unusual port", severity: "MEDIUM", description: `Port ${url.port} is non-standard for web traffic.` });
+    indicators.push({ name: "Unusual port", severity: "MEDIUM", description: `Port ${url.port} is non-standard for web traffic.`, code: "UNUSUAL_PORT" });
   }
 
   const searchParams = url.searchParams;
@@ -249,13 +249,13 @@ export function analyzeUrl(raw: string): DetectionResult {
   if (paramCount > 8) {
     score += 8;
     reasons.push("Excessive query parameters (>8)");
-    indicators.push({ name: "High parameter count", severity: "LOW", description: "High volume of query parameters often used in session/token tracking or tracking pixels." });
+    indicators.push({ name: "High parameter count", severity: "LOW", description: "High volume of query parameters often used in session/token tracking or tracking pixels.", code: "HIGH_PARAM_COUNT" });
   }
 
   if (url.protocol !== "https:") {
     score += 8;
     reasons.push("Not using HTTPS (unencrypted connection)");
-    indicators.push({ name: "No HTTPS", severity: "LOW", description: "Connection is unencrypted HTTP, vulnerable to MITM attacks." });
+    indicators.push({ name: "No HTTPS", severity: "LOW", description: "Connection is unencrypted HTTP, vulnerable to MITM attacks.", code: "NO_HTTPS" });
   }
 
   // --- 2. BASE64 OBFUSCATION & EMBEDDED URL PAYLOADS ---
@@ -276,7 +276,8 @@ export function analyzeUrl(raw: string): DetectionResult {
       indicators.push({
         name: "Base64 Obfuscated Destination",
         severity: "HIGH",
-        description: `Query parameter '${key}' contains a base64-encoded destination URL payload (${b64.decoded.slice(0, 60)}...). Attackers use this to evade email filters and conceal malicious destinations.`
+        description: `Query parameter '${key}' contains a base64-encoded destination URL payload (${b64.decoded.slice(0, 60)}...). Attackers use this to evade email filters and conceal malicious destinations.`,
+        code: "BASE64_OBfuscated_DEST"
       });
       // Check if decoded URL is suspicious itself
       if (SUSPICIOUS_KEYWORDS.test(b64.decoded)) {
@@ -291,11 +292,7 @@ export function analyzeUrl(raw: string): DetectionResult {
       score += 25;
       extractedUrls.push(val);
       reasons.push(`Open redirect parameter ('${key}') pointing to external location`);
-      indicators.push({
-        name: "Open Redirect Vector",
-        severity: "HIGH",
-        description: `Parameter '${key}' points to external location (${val.slice(0, 50)}...). Open redirects are weaponized to abuse legitimate domain trust.`
-      });
+      indicators.push({ name: "Open Redirect Vector", severity: "HIGH", description: `Parameter '${key}' points to external location (${val.slice(0, 50)}...). Open redirects are weaponized to abuse legitimate domain trust.`, code: "OPEN_REDIRECT_VECTOR" });
     }
   }
 
@@ -303,7 +300,7 @@ export function analyzeUrl(raw: string): DetectionResult {
   if (!hasOpenRedirect && /[?&](url|redirect|next|goto|target|dest|destination|link|return|forward)=/i.test(url.search)) {
     score += 10;
     reasons.push("Redirect parameter in URL query");
-    indicators.push({ name: "Redirect parameter", severity: "MEDIUM", description: "URL contains a redirect/destination parameter." });
+    indicators.push({ name: "Redirect parameter", severity: "MEDIUM", description: "URL contains a redirect/destination parameter.", code: "REDIRECT_PARAMETER" });
   }
 
   // --- 3. CMS EXPLOIT & VULNERABLE RELAY ENDPOINTS ---
@@ -314,7 +311,8 @@ export function analyzeUrl(raw: string): DetectionResult {
       indicators.push({
         name: exploit.name,
         severity: exploit.score >= 35 ? "HIGH" : "MEDIUM",
-        description: exploit.desc
+        description: exploit.desc,
+        code: "CMS_EXPLOIT_KNOWN"
       });
     }
   }
@@ -324,7 +322,7 @@ export function analyzeUrl(raw: string): DetectionResult {
   if (tldSuspicious) {
     score += 18;
     reasons.push(`Suspicious high-abuse TLD (.${tld})`);
-    indicators.push({ name: "Suspicious TLD", severity: "MEDIUM", description: `TLD .${tld} has a statistically high rate of cybercrime, phishing, and malware distribution.` });
+    indicators.push({ name: "Suspicious TLD", severity: "MEDIUM", description: `TLD .${tld} has a statistically high rate of cybercrime, phishing, and malware distribution.`, code: "SUSPICIOUS_TLD" });
   }
 
   // Brand impersonation
@@ -335,12 +333,12 @@ export function analyzeUrl(raw: string): DetectionResult {
       if (label !== b && levenshtein(label, b) <= 2) {
         score += 30;
         reasons.push(`Typosquatting of ${b} (edit distance <= 2)`);
-        indicators.push({ name: "Brand Typosquatting", severity: "HIGH", description: `Domain label resembles ${b} with deceptive character substitution.` });
+        indicators.push({ name: "Brand Typosquatting", severity: "HIGH", description: `Domain label resembles ${b} with deceptive character substitution.`, code: "BRAND_TYPOSQUATTING" });
         break;
       } else {
         score += 22;
         reasons.push(`Possible ${b} impersonation in domain`);
-        indicators.push({ name: "Brand Impersonation", severity: "HIGH", description: `Domain contains brand name "${b}" but is not the official registered property.` });
+        indicators.push({ name: "Brand Impersonation", severity: "HIGH", description: `Domain contains brand name "${b}" but is not the official registered property.`, code: "BRAND_IMPERSONATION" });
         break;
       }
     }
@@ -353,7 +351,7 @@ export function analyzeUrl(raw: string): DetectionResult {
     if (entropy > 3.8) {
       score += 18;
       reasons.push(`High domain randomness / entropy (${entropy.toFixed(2)}) - possible DGA`);
-      indicators.push({ name: "Domain Generation Algorithm (DGA)", severity: "MEDIUM", description: "Domain label displays high randomness characteristic of automated malware DGA generation." });
+      indicators.push({ name: "Domain Generation Algorithm (DGA)", severity: "MEDIUM", description: "Domain label displays high randomness characteristic of automated malware DGA generation.", code: "DOMAIN_ENTROPY_DGA" });
     }
   }
 
@@ -362,7 +360,7 @@ export function analyzeUrl(raw: string): DetectionResult {
   if (hyphenCount >= 3) {
     score += 16;
     reasons.push(`Excessive hyphens in domain (${hyphenCount} hyphens)`);
-    indicators.push({ name: "Hyphen Stuffing", severity: "MEDIUM", description: "Multiple hyphens combined to form deceptive lookalike domain names." });
+    indicators.push({ name: "Hyphen Stuffing", severity: "MEDIUM", description: "Multiple hyphens combined to form deceptive lookalike domain names.", code: "HYPHEN_STUFFING" });
   }
 
   // Suspicious keywords
@@ -370,14 +368,14 @@ export function analyzeUrl(raw: string): DetectionResult {
     const kwScore = /login|signin|verify|verification|password|credential/i.test(full) ? 14 : 8;
     score += kwScore;
     reasons.push("Phishing / credential-harvesting keywords in URL");
-    indicators.push({ name: "Phishing Keywords", severity: kwScore >= 14 ? "MEDIUM" : "LOW", description: "URL contains terms commonly associated with credential harvesting or urgency triggers." });
+    indicators.push({ name: "Phishing Keywords", severity: kwScore >= 14 ? "MEDIUM" : "LOW", description: "URL contains terms commonly associated with credential harvesting or urgency triggers.", code: "PHISHING_KEYWORDS" });
   }
 
   // Path-based credential harvesting
   if (/\/(login|signin|verify|account|update|secure|banking|password|auth|credential|admin)/i.test(path)) {
     score += 12;
     reasons.push("Credential-harvesting path structure");
-    indicators.push({ name: "Credential harvesting path", severity: "MEDIUM", description: "URL path mimics a secure authentication/verification gate." });
+    indicators.push({ name: "Credential harvesting path", severity: "MEDIUM", description: "URL path mimics a secure authentication/verification gate.", code: "CREDENTIAL_HARVESTING_PATH" });
   }
 
   // Established domain trust deduction
@@ -445,7 +443,7 @@ export function analyzeUrl(raw: string): DetectionResult {
     threatCategory,
     confidence,
     reasons: reasons.length ? reasons : ["No suspicious indicators detected in structural analysis"],
-    indicators: indicators.length ? indicators : [{ name: "No indicators", severity: "LOW", description: "No suspicious indicators detected in the checks performed." }],
+    indicators: indicators.length ? indicators : [{ name: "No indicators", severity: "LOW", description: "No suspicious indicators detected in the checks performed.", code: "CLEAN_SCAN" }],
     extractedUrls: Array.from(new Set(extractedUrls)),
     domainInfo,
     checksPerformed,
@@ -503,7 +501,8 @@ export async function analyzeUrlAsync(raw: string): Promise<DetectionResult> {
           indicators.push({
             name: "Unresolvable Host (NXDOMAIN)",
             severity: "HIGH",
-            description: "Domain has no active DNS A/AAAA records. Inactive, taken-down, or sinkholed domains are frequently associated with dismantled phishing campaigns or dead command-and-control nodes."
+            description: "Domain has no active DNS A/AAAA records. Inactive, taken-down, or sinkholed domains are frequently associated with dismantled phishing campaigns or dead command-and-control nodes.",
+            code: "NXDOMAIN_DOMAIN"
           });
           domainReputation = "NXDOMAIN — Non-Existent / Inactive Domain";
           domainAge = "Expired or Unregistered";
@@ -555,7 +554,8 @@ export async function analyzeUrlAsync(raw: string): Promise<DetectionResult> {
           indicators.push({
             name: "Google Safe Browsing Blacklist",
             severity: "CRITICAL",
-            description: `URL is actively flagged on Google Safe Browsing database for ${matchType}.`
+            description: `URL is actively flagged on Google Safe Browsing database for ${matchType}.`,
+            code: "GOOGLE_SAFE_BROWSING_FLAG"
           });
         }
       }
@@ -594,7 +594,8 @@ export async function analyzeUrlAsync(raw: string): Promise<DetectionResult> {
             indicators.push({
               name: "VirusTotal Detection",
               severity: malCount >= 3 ? "CRITICAL" : "HIGH",
-              description: `${malCount} independent antivirus and threat intelligence engines flagged this URL as malicious.`
+              description: `${malCount} independent antivirus and threat intelligence engines flagged this URL as malicious.`,
+              code: "VIRUSTOTAL_DETECTION"
             });
             if (!threatCategory) threatCategory = "MALWARE";
           }
@@ -637,7 +638,8 @@ export async function analyzeUrlAsync(raw: string): Promise<DetectionResult> {
               indicators.push({
                 name: "Newly Registered Domain",
                 severity: "HIGH",
-                description: `Domain was created ${ageDays} days ago (${regDate.toISOString().split("T")[0]}). Newly registered domains are disproportionately used in phishing and zero-day attacks.`
+                description: `Domain was created ${ageDays} days ago (${regDate.toISOString().split("T")[0]}). Newly registered domains are disproportionately used in phishing and zero-day attacks.`,
+                code: "NEWLY_REGISTERED_DOMAIN"
               });
               domainAge = `${ageDays} days old (High Risk)`;
             } else if (ageDays < 180) {
@@ -669,7 +671,7 @@ export async function analyzeUrlAsync(raw: string): Promise<DetectionResult> {
     confidence: finalConf,
     confidenceLevel: confidenceLevel(finalConf),
     reasons: finalReasons.length ? finalReasons : ["No suspicious indicators detected"],
-    indicators: finalIndicators.length ? finalIndicators : [{ name: "Clean Heuristics", severity: "LOW", description: "All structural, lexical, and telemetry checks passed without security anomalies." }],
+    indicators: finalIndicators.length ? finalIndicators : [{ name: "Clean Heuristics", severity: "LOW", description: "All structural, lexical, and telemetry checks passed without security anomalies.", code: "CLEAN_SCAN" }],
     extractedUrls: baseResult.extractedUrls,
     domainInfo: baseResult.domainInfo,
     checksPerformed,
